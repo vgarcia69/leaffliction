@@ -22,8 +22,15 @@ def color(text: str, *codes: str, stream=sys.stdout) -> str:
 
 def print_error(msg: str) -> None:
     """Print 'Error: msg' on stderr, with 'Error:' in bold red."""
+
     print(color("Error:", COLOR["RED"], COLOR["BOLD"], stream=sys.stderr),
           msg, file=sys.stderr)
+
+
+def print_success(msg: str) -> None:
+    """Print 'Success: msg' on stdout, with 'Success:' in bold green."""
+
+    print(color("Success:", COLOR["GREEN"], COLOR["BOLD"]), msg)
 
 
 class ArgumentParser(argparse.ArgumentParser):
