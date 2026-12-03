@@ -43,12 +43,9 @@ def main():
 
 	train_ds, val_ds = load_datasets(sys.argv[1])
 
-	train_dataloader = DataLoader(train_ds, batch_size=32, shuffle=True, pin_memory=(device.type == "cuda"))
-	val_dataloader = DataLoader(val_ds, batch_size=32, shuffle=False)
-
 	cnn = CNN()
 	cnn.load()
-	cnn.train(train_dataloader, val_dataloader)
+	cnn.train(train_ds, val_ds)
 
 	# ne pas oublier d'adapter les batch au .to(device)
 
