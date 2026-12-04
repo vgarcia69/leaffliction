@@ -3,3 +3,4 @@ matplotlib==3.10.9
 flake8==7.3.0
 numpy==2.4.4
 PlantCV==4.11.3
+opencv-python==4.11.0.86
