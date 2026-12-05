@@ -30,8 +30,7 @@ def load_datasets(path):
 	indices = t.randperm(len(train_full), generator=g)
 	split = int(0.8 * len(indices))
 
-	return Subset(train_full, indices[:split]), Subset(val_full, indices[split:])
-
+	return Subset(train_full, indices[:split]), Subset(val_full, indices[split:]), train_full.classes
 
 
 def main():
@@ -39,15 +38,13 @@ def main():
 		print("Usage: python train.py <image_directory>")
 		exit(1)
 
-	device = get_device()
+	train_ds, val_ds, classes = load_datasets(sys.argv[1])
 
-	train_ds, val_ds = load_datasets(sys.argv[1])
-
-	cnn = CNN()
-	cnn.load()
+	cnn = CNN(len(classes))
+	cnn.set()
 	cnn.train(train_ds, val_ds)
 
-	# ne pas oublier d'adapter les batch au .to(device)
+	# cnn.save()
 
 if __name__ == "__main__":
 	try:
