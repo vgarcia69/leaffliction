@@ -331,9 +331,9 @@ def main():
     images["Shear"] = TRANSFORMATIONS["Shear"](image, rng)
     images["Skew"] = TRANSFORMATIONS["Skew"](image, rng)
     images["Distortion"] = TRANSFORMATIONS["Distortion"](image, rng)
-    # save_images(images, args.image)
-    # display_img(images)
-    balance_dataset("data/Grape", "augmented_directory", rng)
+    save_images(images, args.image)
+    display_img(images)
+    # balance_dataset("data/Grape", "augmented_directory", rng)
 
 
 if __name__ == "__main__":
