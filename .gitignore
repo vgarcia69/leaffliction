@@ -3,3 +3,5 @@ __pycache__
 en.subject.pdf
 data
 .DS_Store
+test
+augmented_directory
