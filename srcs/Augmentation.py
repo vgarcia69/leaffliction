@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Create augmented variants of a leaf image.
 
-Each variant (Flip, Rotate, Crop...) is displayed next to the original
+Each variant (Flip, Rotate, Crop...) uses random parameters (see the
+*_RANGE constants and --seed). It is displayed next to the original
 image and saved in the same directory, named after the original file
 followed by the name of the augmentation:
 
@@ -13,18 +14,20 @@ import argparse
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt
+import shutil
 from pathlib import Path
 from utils.display import (print_error, print_success,
                            ArgumentParser)
 from utils.dataset import (IMAGE_EXTENSIONS, get_class_names,
                            count_images_per_class)
 
-CROP_MARGIN = 0.1
+CROP_RANGE = (0.7, 0.9)
 SHEAR_RANGE = (0.2, 0.4)
 SKEW_RANGE = (0.0, 0.25)
 ROTATE_RANGE = (15, 45)
-DISTORTION_AMPLITUDE = 7
-DISTORTION_PERIOD = 64
+FLIP_RANGE = (-1, 0, 1)
+DISTORTION_AMPLITUDE_RANGE = (4, 10)
+DISTORTION_PERIOD_RANGE = (40, 100)
 
 
 def parse_args() -> argparse.Namespace:
@@ -45,7 +48,8 @@ def parse_args() -> argparse.Namespace:
                         help="path of the image to augment "
                              "(.jpg, .jpeg or .png)")
     parser.add_argument("--seed", type=int,
-                        help="",
+                        help="seed of the random generator, to get the "
+                             "same variants again (default: random)",
                         default=None)
     args = parser.parse_args()
 
@@ -64,16 +68,22 @@ def parse_args() -> argparse.Namespace:
 
 
 def flip_img(img, rng):
-    """Return img flipped upside down (mirror on the horizontal axis)."""
+    """Return img mirrored at random: vertically, horizontally or both.
 
-    return cv2.flip(img, 0)
+    The flip code given to cv2.flip is drawn from FLIP_RANGE: 0 flips
+    upside down, 1 left to right, -1 both (same as a 180 degree rotation).
+    """
+
+    direction = rng.choice(FLIP_RANGE)
+    return cv2.flip(img, direction)
 
 
 def rotate_img(img, rng):
-    """Return img rotated by 90 degrees clockwise.
+    """Return img rotated around its center by a random angle.
 
-    Width and height are swapped, so the size is kept only for square
-    images.
+    The angle is drawn in ROTATE_RANGE (degrees), clockwise or not. The
+    image is scaled down so that it fits entirely in the frame (exact for
+    square images); the empty corners are filled in white.
     """
 
     height, width = img.shape[:2]
@@ -92,8 +102,10 @@ def rotate_img(img, rng):
 def skew_img(img, rng):
     """Return img with a perspective effect, as if seen at an angle.
 
-    The left side is moved away: its corners get closer vertically by
-    SKEW_FACTOR of the height. The empty areas are filled in black.
+    Each corner is moved towards the center by a random offset, drawn in
+    SKEW_RANGE (fraction of the width / height) for each axis. Different
+    offsets make some sides look farther away. Nothing leaves the frame;
+    the empty areas are filled in white.
     """
 
     height, width = img.shape[:2]
@@ -117,12 +129,18 @@ def skew_img(img, rng):
                                borderMode=cv2.BORDER_CONSTANT,
                                borderValue=(255, 255, 255))
 
+
 def shear_img(img, rng):
-    """Return img sheared: each row shifted sideways, like a parallelogram."""
+    """Return img sheared: each row shifted sideways, like a parallelogram.
+
+    The shear factor is drawn in SHEAR_RANGE, leaning left or right. The
+    image is scaled down around its center so that it fits in the frame;
+    the empty areas are filled in white.
+    """
 
     height, width = img.shape[:2]
     factor = rng.uniform(*SHEAR_RANGE)
-    sign = rng.choice([-1 , 1])
+    sign = rng.choice([-1, 1])
     factor = factor * sign
     scale = 1 / (1 + np.abs(factor))
     cx = width / 2
@@ -130,8 +148,9 @@ def shear_img(img, rng):
     tx = cx * (1 - scale) - scale * factor * cy
     ty = cy * (1 - scale)
     matrix = np.array(
-        [[scale, scale * factor, tx],
-         [0, scale, ty]
+        [
+            [scale, scale * factor, tx],
+            [0, scale, ty]
         ], dtype=np.float32)
     return cv2.warpAffine(img, matrix, (width, height),
                           borderMode=cv2.BORDER_CONSTANT,
@@ -139,30 +158,48 @@ def shear_img(img, rng):
 
 
 def crop_img(img, rng):
-    """Return the center of img, zoomed back to the original size.
+    """Return a random area of img, zoomed back to the original size.
 
-    CROP_MARGIN of the width and of the height is cut on each side, then
-    the remaining area is resized to the size of img.
+    The kept area has the same proportions as img, its size is a ratio
+    drawn in CROP_RANGE and its position is random. It is then resized to
+    the size of img.
     """
 
     height, width = img.shape[:2]
-    margin_x = int(width * CROP_MARGIN)
-    margin_y = int(height * CROP_MARGIN)
-    cropped = img[margin_y : height - margin_y, margin_x : width - margin_x]
+    ratio = rng.uniform(*CROP_RANGE)
+    win_x = int(width * ratio)
+    win_y = int(height * ratio)
+    start_x = rng.integers(0, width - win_x + 1)
+    start_y = rng.integers(0, height - win_y + 1)
+    cropped = img[start_y: start_y + win_y, start_x: start_x + win_x]
     return cv2.resize(cropped, (width, height), interpolation=cv2.INTER_CUBIC)
 
 
 def distortion_img(img, rng):
-    """Return img locally deformed (e.g. a wave effect)."""
+    """Return img deformed by a random sine wave.
+
+    Either each row is shifted sideways (horizontal wave) or each column
+    up or down (vertical wave). The amplitude (pixels), the period
+    (pixels) and the phase of the wave are random; the edges are filled
+    by repeating the border pixels.
+    """
 
     height, width = img.shape[:2]
+    amplitude = rng.uniform(*DISTORTION_AMPLITUDE_RANGE)
+    period = rng.uniform(*DISTORTION_PERIOD_RANGE)
+    phase = rng.uniform(0, 2 * np.pi)
+    direction = rng.choice([True, False])
     x, y = np.meshgrid(np.arange(width, dtype=np.float32),
                        np.arange(height, dtype=np.float32))
-    map_x = x + DISTORTION_AMPLITUDE * np.sin(2 * np.pi * y / DISTORTION_PERIOD)
-    map_y = y
+    if direction:
+        map_x = x + amplitude * np.sin(2 * np.pi * y / period + phase)
+        map_y = y
+    else:
+        map_x = x
+        map_y = y + amplitude * np.sin(2 * np.pi * x / period + phase)
+
     return cv2.remap(img, map_x, map_y, interpolation=cv2.INTER_LINEAR,
-                     borderMode=cv2.BORDER_CONSTANT,
-                     borderValue=(255, 255, 255))
+                     borderMode=cv2.BORDER_REPLICATE)
 
 
 def display_img(images: dict) -> None:
@@ -201,14 +238,78 @@ def save_images(images, source_path) -> None:
     source = Path(source_path)
     for name, image in images.items():
         if name != "Original":
-            out_put_path = source.parent / f"{source.stem}_{name}{source.suffix}"
-            success = cv2.imwrite(out_put_path, image)
+            output_path = (source.parent /
+                           f"{source.stem}_{name}{source.suffix}")
+            success = cv2.imwrite(output_path, image)
             if not success:
-                print_error(f"could not write '{out_put_path}' (check that "
+                print_error(f"could not write '{output_path}' (check that "
                             "the directory is writable).")
                 sys.exit(1)
 
     print_success(f"{len(images) - 1} variants saved in '{source.parent}'.")
+
+
+TRANSFORMATIONS = {
+    "Flip": flip_img,
+    "Rotate": rotate_img,
+    "Crop": crop_img,
+    "Shear": shear_img,
+    "Skew": skew_img,
+    "Distortion": distortion_img
+}
+
+TRANSFORMATION_NAMES = list(TRANSFORMATIONS)
+
+
+def balance_dataset(source_dir, output_dir, rng):
+    """Copy a plant directory into output_dir and balance its classes.
+
+    The classes of source_dir (e.g. data/Apple) are copied, without the
+    .DS_Store files, to <output_dir>/<plant name> (e.g.
+    augmented_directory/Apple), which is deleted first if it exists.
+    Every class is then filled up to the size of the largest one with
+    augmented images: each one is a random original of the class with a
+    random transformation of TRANSFORMATIONS, saved as
+    <stem>_<transformation>_<number><suffix>, e.g. image (12)_Rotate_37.JPG.
+
+    Only the originals of source_dir are augmented; source_dir is never
+    modified. rng is the numpy random generator used for every draw.
+    Exit with an error if an image cannot be written.
+    """
+
+    source = Path(source_dir)
+    plant_output_dir = Path(output_dir) / source.resolve().name
+    if plant_output_dir.exists():
+        shutil.rmtree(plant_output_dir)
+    shutil.copytree(source_dir, plant_output_dir,
+                    ignore=shutil.ignore_patterns(".DS_Store"))
+    class_names = get_class_names(source_dir)
+    class_counts = count_images_per_class(source_dir, class_names)
+    target = max(class_counts.values())
+
+    for class_name in class_counts:
+        deficit = target - class_counts[class_name]
+        if deficit == 0:
+            continue
+        class_dir = source / class_name
+        image_paths = []
+        for child in class_dir.iterdir():
+            if child.is_file() and child.suffix.lower() in IMAGE_EXTENSIONS:
+                image_paths.append(child)
+        for i in range(deficit):
+            pick = rng.integers(len(image_paths))
+            source_path = image_paths[pick]
+            transfo_name = rng.choice(TRANSFORMATION_NAMES)
+            image = cv2.imread(source_path)
+            augmented = TRANSFORMATIONS[transfo_name](image, rng)
+            output_path = (plant_output_dir / class_name /
+                           f"{source_path.stem}_{transfo_name}_{i}"
+                           f"{source_path.suffix}")
+            success = cv2.imwrite(output_path, augmented)
+            if not success:
+                print_error(f"could not write '{output_path}' (check that "
+                            "the directory is writable).")
+                sys.exit(1)
 
 
 def main():
@@ -224,14 +325,15 @@ def main():
     rng = np.random.default_rng(args.seed)
     images = {}
     images["Original"] = image
-    images["Flip"] = flip_img(image, rng)
-    images["Rotate"] = rotate_img(image, rng)
-    images["Crop"] = crop_img(image, rng)
-    images["Shear"] = shear_img(image, rng)
-    images["Skew"] = skew_img(image, rng)
-    images["Distortion"] = distortion_img(image, rng)
-    save_images(images, args.image)
-    display_img(images)
+    images["Flip"] = TRANSFORMATIONS["Flip"](image, rng)
+    images["Rotate"] = TRANSFORMATIONS["Rotate"](image, rng)
+    images["Crop"] = TRANSFORMATIONS["Crop"](image, rng)
+    images["Shear"] = TRANSFORMATIONS["Shear"](image, rng)
+    images["Skew"] = TRANSFORMATIONS["Skew"](image, rng)
+    images["Distortion"] = TRANSFORMATIONS["Distortion"](image, rng)
+    # save_images(images, args.image)
+    # display_img(images)
+    balance_dataset("data/Grape", "augmented_directory", rng)
 
 
 if __name__ == "__main__":
