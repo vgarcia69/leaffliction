@@ -7,13 +7,16 @@ directory.
 """
 
 import sys
+import shutil
 import argparse
 import cv2
 from pathlib import Path
+import numpy as np
 import matplotlib.pyplot as plt
 from plantcv import plantcv as pcv
 from utils.display import (print_error, print_success,
-                           ArgumentParser)
+                           print_warning, ArgumentParser,
+                           color, COLOR)
 from utils.dataset import (IMAGE_EXTENSIONS)
 
 pcv.params.debug = None
@@ -25,6 +28,16 @@ FILL_SIZE = 200
 ROI_MARGIN = 5
 LANDMARK_RADIUS = 3
 LANDMARK_THICKNESS = -1
+BAR_WIDTH = 30
+
+MASK = [
+    "blur",
+    "mask",
+    "roi",
+    "analyze",
+    "pseudolandmarks",
+    "histogram"
+]
 
 
 def gaussian_blur(img, leaf_mask):
@@ -112,34 +125,155 @@ def pseudolandmarks(img, leaf_mask):
     cpy_img = img.copy()
     for t, b, c in zip(top, bot, center):
         x, y = t[0]
-        cv2.circle(cpy_img, (int(x), int(y)), LANDMARK_RADIUS, (255, 0, 0), LANDMARK_THICKNESS)
+        cv2.circle(
+            cpy_img,
+            (int(x), int(y)),
+            LANDMARK_RADIUS,
+            (255, 0, 0),
+            LANDMARK_THICKNESS
+        )
         x, y = b[0]
-        cv2.circle(cpy_img, (int(x), int(y)), LANDMARK_RADIUS, (255, 0, 255), LANDMARK_THICKNESS)
+        cv2.circle(
+            cpy_img,
+            (int(x), int(y)),
+            LANDMARK_RADIUS,
+            (255, 0, 255),
+            LANDMARK_THICKNESS
+        )
         x, y = c[0]
-        cv2.circle(cpy_img, (int(x), int(y)), LANDMARK_RADIUS, (0, 165, 255), LANDMARK_THICKNESS)
+        cv2.circle(
+            cpy_img,
+            (int(x), int(y)),
+            LANDMARK_RADIUS,
+            (0, 165, 255),
+            LANDMARK_THICKNESS
+        )
 
     return cpy_img
+
+
+CHANNELS = (
+    ("blue", "BGR", 0, "blue"),
+    ("green", "BGR", 1, "green"),
+    ("red", "BGR", 2, "red"),
+    ("hue", "HSV", 0, "purple"),
+    ("saturation", "HSV", 1, "cyan"),
+    ("value", "HSV", 2, "orange"),
+    ("lightness", "LAB", 0, "gray"),
+    ("green-magenta", "LAB", 1, "magenta"),
+    ("blue-yellow", "LAB", 2, "yellow")
+)
+
+
+def plot_color_histogram(img, leaf_mask, name, leaf_pixels):
+    """Plot the color histogram of the leaf in its own window.
+
+    For each channel of CHANNELS (BGR, HSV and LAB), count the pixels of
+    each value (0 to 255) inside leaf_mask only, as a percentage of the
+    leaf_pixels pixels of the leaf. The 9 curves share one graph titled
+    with the image name. Hue only goes up to 179 in OpenCV.
+    Block until the window is closed; exit with code 130 on Ctrl+C.
+    """
+
+    img_hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    img_lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    fig, ax = plt.subplots(figsize=(14, 8))
+
+    for (label, color_space, index, coloration) in CHANNELS:
+        current_img = img
+        if color_space == "HSV":
+            current_img = img_hsv
+        elif color_space == "LAB":
+            current_img = img_lab
+        hist = (cv2.calcHist(
+            [current_img],
+            [index],
+            leaf_mask,
+            [256],
+            [0, 256]
+        ).flatten()) / leaf_pixels * 100
+        ax.plot(hist, color=coloration, label=label)
+
+    ax.legend()
+    ax.set_ylabel("Proportion of pixels (%)", fontsize=14, fontweight='bold')
+    ax.set_xlabel("Pixel intensity", fontsize=14, fontweight='bold')
+    fig.suptitle(f"Color histogram - {name}", fontsize=15, fontweight='bold')
+    plt.tight_layout()
+
+    try:
+        plt.show()
+    except KeyboardInterrupt:
+        print("\n Histogram display closed.")
+        sys.exit(130)
+
+
+def save_color_histogram(img, leaf_mask, name, leaf_pixels, output) -> None:
+    """Save the color histogram of the leaf to the output file.
+
+    Same graph as plot_color_histogram, titled with name, but written to
+    output instead of being displayed. The figure is always closed, to
+    free its memory when many images are processed. A write failure is
+    reported with an error message, without stopping the program.
+    """
+
+    img_hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    img_lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    fig, ax = plt.subplots(figsize=(14, 8))
+
+    for (label, color_space, index, coloration) in CHANNELS:
+        current_img = img
+        if color_space == "HSV":
+            current_img = img_hsv
+        elif color_space == "LAB":
+            current_img = img_lab
+        hist = (cv2.calcHist(
+            [current_img],
+            [index],
+            leaf_mask,
+            [256],
+            [0, 256]
+        ).flatten()) / leaf_pixels * 100
+        ax.plot(hist, color=coloration, label=label)
+
+    ax.legend()
+    ax.set_ylabel("Proportion of pixels (%)", fontsize=14, fontweight='bold')
+    ax.set_xlabel("Pixel intensity", fontsize=14, fontweight='bold')
+    fig.suptitle(f"Color histogram - {name}", fontsize=15, fontweight='bold')
+    plt.tight_layout()
+
+    try:
+        fig.savefig(output, dpi=150)
+        plt.close(fig)
+    except PermissionError:
+        plt.close(fig)
+        print_error(f"no write permission on '{output}'.")
+    except OSError as error:
+        plt.close(fig)
+        print_error(f"could not save figure: {error}.")
 
 
 def parse_args() -> argparse.Namespace:
     """Parse the command line arguments and check the paths.
 
     src is either an image (.jpg, .jpeg or .png) or a directory of images.
-    -dst is required with a directory and refused with an image. Exit with
-    an error if a path is invalid.
+    -dst is required with a directory and refused with an image. -mask
+    must be a name of MASK. Exit with an error if a path or the mask is
+    invalid.
     """
 
     parser = ArgumentParser(
         description="Apply image transformations (Gaussian blur, mask, ROI,\n"
                     "object analysis, pseudolandmarks, color histogram) to\n"
                     "leaf images to highlight their features. An image is\n"
-                    "displayed; the images of a directory are saved in "
-                    "-dst.",
+                    "displayed; the images of a directory (and of its\n"
+                    "subdirectories) are saved in -dst, with the same tree.",
         epilog='examples:\n'
                '  ./srcs/Transformation.py '
                '"data/Apple/Apple_healthy/image (1).JPG"\n'
                '  ./srcs/Transformation.py data/Apple/Apple_healthy '
-               '-dst transformed_directory',
+               '-dst transformed_directory\n'
+               '  ./srcs/Transformation.py data/Apple '
+               '-dst transformed_directory -mask mask',
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("src",
@@ -149,8 +283,10 @@ def parse_args() -> argparse.Namespace:
                         help="directory where the transformed images are "
                              "saved (required when src is a directory, "
                              "created if missing)")
-    # parser.add_argument("-mask",
-    #                     help="only apply the mask transformation")
+    parser.add_argument("-mask",
+                        metavar="NAME",
+                        help="only apply this transformation, one of: "
+                             f"{', '.join(MASK)} (default: all)")
     args = parser.parse_args()
 
     source_path = Path(args.src)
@@ -178,16 +314,19 @@ def parse_args() -> argparse.Namespace:
             print_error(f"-dst '{dst_path}' is a file, expected a "
                         "directory.")
             sys.exit(1)
-
+    if args.mask is not None and args.mask not in MASK:
+        print_error(f"invalid mask '{args.mask}'"
+                    f" (expected: {', '.join(MASK)}).")
+        sys.exit(1)
     return args
 
 
 TRANSFORMATIONS = {
-    "Blur": gaussian_blur,
-    "Mask": mask_img,
-    "Roi": roi_img,
-    "Analyze": analyze_img,
-    "Pseudolandmarks": pseudolandmarks
+    "blur": gaussian_blur,
+    "mask": mask_img,
+    "roi": roi_img,
+    "analyze": analyze_img,
+    "pseudolandmarks": pseudolandmarks
 }
 
 
@@ -240,23 +379,152 @@ def get_leaf_mask(img):
     return leaf_mask
 
 
+def transform_image(src: str, mask) -> None:
+    """Display the transformations of the image src.
+
+    Show the original image and its transformations in one window, then
+    the color histogram in a second one. With mask (a name of MASK), only
+    that transformation is shown. Exit with an error if no leaf is
+    detected.
+    """
+
+    img, path, name = pcv.readimage(src)
+    images = {}
+    leaf_mask = get_leaf_mask(img)
+    leaf_pixels = np.count_nonzero(leaf_mask)
+    if leaf_pixels == 0:
+        print_error(f"no leaf detected in '{src}'.")
+        sys.exit(1)
+
+    images["Original"] = img
+    for (name, function) in TRANSFORMATIONS.items():
+        if mask is None or mask == name:
+            images[name] = function(img, leaf_mask)
+
+    display_img(images)
+    if mask is None or mask == "histogram":
+        plot_color_histogram(img, leaf_mask, name, leaf_pixels)
+
+
+def save_images(images, dst, source_path) -> None:
+    """Save each transformed image of images in the dst directory.
+
+    images maps a transformation name to its image; "Original" is not
+    saved since it is already in the source. Each file is named
+    <stem>_<name><suffix> after source_path. Exit with an error if a file
+    cannot be written.
+    """
+
+    source = Path(source_path)
+    output_dir = Path(dst)
+    for name, image in images.items():
+        if name != "Original":
+            output_path = (output_dir /
+                           f"{source.stem}_{name}{source.suffix}")
+            success = cv2.imwrite(output_path, image)
+            pcv.outputs.clear()
+            if not success:
+                print_error(f"could not write '{output_path}' (check that "
+                            "the directory is writable).")
+                sys.exit(1)
+
+
+def transform_directory(src: str, dst: str, mask) -> None:
+    """Save the transformations of every image found under src in dst.
+
+    Images are searched in src and all its subdirectories; the tree is
+    rebuilt in dst (src/Apple_scab/x.JPG gives dst/Apple_scab/x_mask.JPG).
+    With mask (a name of MASK), only that transformation is saved;
+    otherwise all of them, histogram included. Images without a detected
+    leaf are skipped with a warning. A progress bar is shown in a
+    terminal, then a summary. Exit with an error if src has no image.
+    """
+
+    source = Path(src)
+    dest = Path(dst)
+
+    image_paths = [path for path in Path(source).rglob("*")
+                   if path.is_file() and path.suffix.lower()
+                   in IMAGE_EXTENSIONS]
+    total = len(image_paths)
+    if total == 0:
+        print_error(f"no image found in '{source}' or its subdirectories "
+                    "(accepted extensions: "
+                    f"{', '.join(sorted(IMAGE_EXTENSIONS))}).")
+        sys.exit(1)
+
+    selected = [name for name in MASK if mask == name or mask is None]
+
+    images_per_dir = {}
+    for i, image_path in enumerate(image_paths, start=1):
+        output_dir = dest / image_path.relative_to(source).parent
+        output_dir.mkdir(parents=True, exist_ok=True)
+        img, _, _ = pcv.readimage(image_path)
+        images = {}
+        leaf_mask = get_leaf_mask(img)
+        leaf_pixels = np.count_nonzero(leaf_mask)
+        if leaf_pixels == 0:
+            if sys.stdout.isatty():
+                print()
+            print_warning(f"skip '{image_path}' no leaf detected.")
+            continue
+        images["Original"] = img
+        for (name, function) in TRANSFORMATIONS.items():
+            if name in selected:
+                images[name] = function(img, leaf_mask)
+
+        save_images(images, output_dir, image_path)
+        destination = Path(output_dir)
+        source_img = Path(image_path)
+        if "histogram" in selected:
+            output = Path(destination /
+                          f"{source_img.stem}_histogram"
+                          f"{source_img.suffix}")
+            save_color_histogram(img, leaf_mask, image_path.name,
+                                 leaf_pixels, output)
+
+        images_per_dir[output_dir] = images_per_dir.get(output_dir, 0) + 1
+        if sys.stdout.isatty():
+            filled = round(BAR_WIDTH * i / total)
+            bar = "█" * filled + "░" * (BAR_WIDTH - filled)
+            share = 100 * i / total
+            counter = f"{i}/{total}"
+            room = (shutil.get_terminal_size().columns - 1
+                    - len(f"Transforming {bar} {share:5.1f} % {counter} "))
+            label = str(image_path.relative_to(source))
+            if len(label) > room:
+                label = "…" + label[-(room - 1):] if room > 1 else ""
+            print(f"\r\033[KTransforming {color(bar, COLOR['GREEN'])} "
+                  f"{share:5.1f} % "
+                  f"{color(counter, COLOR['DIM'])} "
+                  f"{label}",
+                  end="", flush=True)
+
+    if sys.stdout.isatty():
+        print()
+    transformed = sum(images_per_dir.values())
+    skipped = total - transformed
+    summary = (f"{transformed} images transformed: "
+               f"{len(selected) * transformed} variants saved in "
+               f"'{dest}' ({len(images_per_dir)} directories)")
+    if skipped:
+        summary += f", {skipped} skipped (no leaf detected)"
+    print_success(f"{summary}.")
+
+
 def main():
     """Read the image, compute its leaf mask and its transformations."""
 
     args = parse_args()
-    img, path, name = pcv.readimage(args.src)
-    images = {}
-    # pcv.visualize.colorspaces(img)
-    leaf_mask = get_leaf_mask(img)
-    images["Original"] = img
-    images["Blur"] = TRANSFORMATIONS["Blur"](img, leaf_mask)
-    images["Mask"] = TRANSFORMATIONS["Mask"](img, leaf_mask)
-    images["Roi"] = TRANSFORMATIONS["Roi"](img, leaf_mask)
-    images["Analyze"] = TRANSFORMATIONS["Analyze"](img, leaf_mask)
-    images["Pseudolandmarks"] = TRANSFORMATIONS["Pseudolandmarks"](img, leaf_mask)
-    display_img(images)
-    print_success("Ok")
+    if Path(args.src).is_dir():
+        transform_directory(args.src, args.dst, args.mask)
+    else:
+        transform_image(args.src, args.mask)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nTransformation canceled.")
+        sys.exit(130)

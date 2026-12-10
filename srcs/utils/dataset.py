@@ -1,4 +1,4 @@
-""""""
+"""Helpers to read the dataset: image extensions and classes."""
 
 import sys
 from pathlib import Path
