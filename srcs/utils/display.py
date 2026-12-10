@@ -37,7 +37,8 @@ def print_success(msg: str) -> None:
 def print_warning(msg: str) -> None:
     """Print 'Warning: msg', with 'Warning:' in bold yellow."""
 
-    print(color("Warning:", COLOR["YELLOW"], COLOR["BOLD"]), msg)
+    print(color("Warning:", COLOR["YELLOW"], COLOR["BOLD"]), msg,
+          file=sys.stderr)
 
 
 class ArgumentParser(argparse.ArgumentParser):
