@@ -6,6 +6,7 @@ import sys
 COLOR = {
     "GREEN": "\033[32m",
     "RED": "\033[31m",
+    "YELLOW": "\033[33m",
     "BOLD": "\033[1m",
     "DIM": "\033[2m",
     "RESET": "\033[0m"
@@ -31,6 +32,12 @@ def print_success(msg: str) -> None:
     """Print 'Success: msg' on stdout, with 'Success:' in bold green."""
 
     print(color("Success:", COLOR["GREEN"], COLOR["BOLD"]), msg)
+
+
+def print_warning(msg: str) -> None:
+    """Print 'Warning: msg', with 'Warning:' in bold yellow."""
+
+    print(color("Warning:", COLOR["YELLOW"], COLOR["BOLD"]), msg)
 
 
 class ArgumentParser(argparse.ArgumentParser):
