@@ -40,6 +40,21 @@ def get_class_names(directory: str) -> list[str]:
     return class_names
 
 
+def list_images(directory: Path) -> list[str]:
+    """Return the paths of the images directly inside directory.
+
+    A file is an image if its extension, ignoring case, is in
+    IMAGE_EXTENSIONS; subdirectories are not explored.
+    """
+
+    image_paths = []
+    for child in directory.iterdir():
+        if (child.is_file() and
+                child.suffix.lower() in IMAGE_EXTENSIONS):
+            image_paths.append(child)
+    return image_paths
+
+
 def count_images_per_class(directory: str,
                            class_names: list[str]) -> dict[str, int]:
     """Return the number of images of each class, as {class: count}.
@@ -53,11 +68,7 @@ def count_images_per_class(directory: str,
     class_counts = {}
 
     for name in class_names:
-        count = 0
         class_dir = plant_dir / name
-        for child in class_dir.iterdir():
-            if child.is_file() and child.suffix.lower() in IMAGE_EXTENSIONS:
-                count += 1
-        class_counts[name] = count
+        class_counts[name] = len(list_images(class_dir))
 
     return class_counts
