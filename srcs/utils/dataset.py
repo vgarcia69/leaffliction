@@ -1,8 +1,6 @@
 """Helpers to read the dataset: image extensions and classes."""
 
-import sys
 from pathlib import Path
-from utils.display import (print_error)
 
 IMAGE_EXTENSIONS = {
     ".jpg",
@@ -14,18 +12,19 @@ IMAGE_EXTENSIONS = {
 def get_class_names(directory: str) -> list[str]:
     """Return the sorted names of the class subdirectories of directory.
 
-    Exit with an error if directory does not exist, is not a directory
-    or has no subdirectory.
+    Raise FileNotFoundError if directory does not exist,
+    NotADirectoryError if it is a file, and ValueError if it has no
+    subdirectory.
     """
 
     plant_dir = Path(directory)
     if not plant_dir.exists():
-        print_error(f"'{plant_dir}': no such file or directory.")
-        sys.exit(1)
+        raise FileNotFoundError(
+            f"'{plant_dir}': no such file or directory.")
     if not plant_dir.is_dir():
-        print_error(f"'{plant_dir}' is a file, expected a plant directory "
-                    "(e.g. data/Apple).")
-        sys.exit(1)
+        raise NotADirectoryError(
+            f"'{plant_dir}' is a file, expected a plant directory "
+            "(e.g. data/Apple).")
 
     class_names = []
     for child in plant_dir.iterdir():
@@ -33,9 +32,9 @@ def get_class_names(directory: str) -> list[str]:
             class_names.append(child.name)
 
     if len(class_names) == 0:
-        print_error(f"'{plant_dir}' has no subdirectory, expected one "
-                    "subdirectory per class (e.g. Apple_healthy).")
-        sys.exit(1)
+        raise ValueError(
+            f"'{plant_dir}' has no subdirectory, expected one "
+            "subdirectory per class (e.g. Apple_healthy).")
 
     class_names.sort()
     return class_names
