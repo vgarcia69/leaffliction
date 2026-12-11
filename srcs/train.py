@@ -1,28 +1,12 @@
 import torch as t 
 import sys
-from torchvision import datasets, transforms, models
-from torch.utils.data import Subset, DataLoader
-from utils.train_utils import get_device
+from torchvision import datasets
+from torch.utils.data import Subset
+from utils.train_utils import train_tf, val_tf
 from classes.CNN import CNN
 
 def load_datasets(path):
 	g = t.Generator().manual_seed(42)
-
-	val_tf = transforms.Compose([
-		transforms.Resize((224, 224)),
-		transforms.ToTensor(),
-		transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
-	])
-
-	train_tf = transforms.Compose([
-		transforms.Resize((224, 224)),
-		transforms.RandomHorizontalFlip(),
-		transforms.RandomVerticalFlip(),
-		transforms.RandomRotation(15),
-		transforms.ColorJitter(brightness=0.1, contrast=0.1),
-		transforms.ToTensor(),
-		transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
-	])
 
 	train_full = datasets.ImageFolder(path, transform=train_tf)
 	val_full   = datasets.ImageFolder(path, transform=val_tf)
@@ -40,11 +24,8 @@ def main():
 
 	train_ds, val_ds, classes = load_datasets(sys.argv[1])
 
-	cnn = CNN(len(classes))
-	cnn.set()
-	cnn.train(train_ds, val_ds)
-
-	# cnn.save()
+	cnn = CNN(classes)
+	cnn.train(train_ds, val_ds, epochs=15, batch_size=64)
 
 if __name__ == "__main__":
 	try:

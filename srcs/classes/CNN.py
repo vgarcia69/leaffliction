@@ -1,31 +1,32 @@
 import torch
 from torchvision import models
 from utils.train_utils import get_device
-from torch.utils.data import Subset, DataLoader
+from torch.utils.data import DataLoader
 from torch.utils.tensorboard import SummaryWriter
 from torchmetrics import Accuracy, MeanMetric
 
 class CNN:
-	def __init__(self, nb_classes):
-		self.model = 0
-		self.nb_classes = nb_classes
+	def __init__(self, classes, trained=False):
 		self.device = get_device()
-		self.metrics = self.init_metrics()
-		pass
+		self.classes = classes
+		self.nb_classes = len(self.classes)
+		self.metrics = self._init_metrics()
+		self.set_model(trained)
 
 
-	def set(self):
+
+	def set_model(self, trained=False):
 		self.model = models.mobilenet_v2(weights=models.MobileNet_V2_Weights.IMAGENET1K_V2)
 
 		for feature in self.model.features:
 			feature.requires_grad_(False)
 
 		self.model.classifier[1] = torch.nn.Linear(self.model.classifier[1].in_features, self.nb_classes)
-		self.model.classifier[1].requires_grad_(True)
-		self.model = self.model.to(get_device())
+		self.model.classifier[1].requires_grad_(not trained)
+		self.model = self.model.to(self.device)
 
 
-	def train(self, train_set, val_set, epochs=1000, batch_size=32, learning_rate=1e-3):
+	def train(self, train_set, val_set, epochs=100, batch_size=32, learning_rate=1e-3):
 		train_dl = DataLoader(train_set, batch_size=batch_size, shuffle=True, num_workers=4, pin_memory=(self.device.type == "cuda"))
 		val_dl = DataLoader(val_set, batch_size=batch_size, shuffle=False, num_workers=4)
 
@@ -35,8 +36,8 @@ class CNN:
 		best_acc = 0.0
 		for epoch in range(epochs):
 
-			train = self.run_epoch(train_dl, criterion, optimizer)
-			val = self.run_epoch(val_dl, criterion, is_training=False)
+			train = self._run_epoch(train_dl, criterion, optimizer)
+			val = self.evaluate(val_dl)
 
 			print(f"[{epoch+1}/{epochs}] train loss {train['loss']:.4f} acc {train['acc']:.2%} | "
      		f"val loss {val['loss']:.4f} acc {val['acc']:.2%}")
@@ -47,13 +48,25 @@ class CNN:
 		print(f"Meilleure val acc : {best_acc:.2%}")
 
 
-	def evaluate(dl, criterion):
-		pass
+	def evaluate(self, dl):
+		criterion = torch.nn.CrossEntropyLoss()
+		return self._run_epoch(dl, criterion)
 
 
-	def run_epoch(self, dl, criterion, optimizer=None, is_training=True):
+	def predict(self, image, val_tf):
+		self.model.eval()
+		x = val_tf(image.convert("RGB")).unsqueeze(0).to(self.device)
+		with torch.no_grad():
+			probs = self.model(x).softmax(1)[0].cpu()
+		idx = int(probs.argmax())
+		return self.classes[idx], probs[idx].item(), x[0].cpu()
+
+
+	def _run_epoch(self, dl, criterion, optimizer=None):
 		self.model.train()
+		is_training = False
 		if optimizer:
+			is_training = True
 			self.model.features.eval()
 	
 		for m in self.metrics.values():
@@ -78,14 +91,24 @@ class CNN:
 
 	def save(self, name="cnn_weights.pth"):
 		try:
-			torch.save(self.model.state_dict(), name)
+			torch.save({
+				"state_dict": self.model.state_dict(),
+				"classes": self.classes,
+			}, name)
 		except OSError as e:
 			print(e)
 
-	def load(self, model_path):
-		pass
 
-	def init_metrics(self):
+	@classmethod
+	def load(cls, model_path="cnn_weights.pth"):
+		ckpt = torch.load(model_path, map_location=get_device())
+		cnn = cls(ckpt["classes"], trained=True)
+		cnn.model.load_state_dict(ckpt["state_dict"])
+		cnn.model.eval()
+		return cnn
+
+
+	def _init_metrics(self):
 		return { 
 			"acc": Accuracy(task="multiclass", num_classes=self.nb_classes).to(self.device),
 			"loss": MeanMetric().to(self.device)
