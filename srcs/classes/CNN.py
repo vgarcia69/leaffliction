@@ -39,13 +39,14 @@ class CNN:
 			train = self._run_epoch(train_dl, criterion, optimizer)
 			val = self.evaluate(val_dl)
 
-			print(f"[{epoch+1}/{epochs}] train loss {train['loss']:.4f} acc {train['acc']:.2%} | "
-     		f"val loss {val['loss']:.4f} acc {val['acc']:.2%}")
+			print(f"[{epoch+1}/{epochs}] train loss {train['loss']:.2f} acc {train['acc']:.2%} | " \
+     				f"val loss {val['loss']:.2f} acc {val['acc']:.2%}")
+
 			if val["acc"] > best_acc:
 				best_acc = val["acc"]
 				self.save()
 
-		print(f"Meilleure val acc : {best_acc:.2%}")
+		print(f"Best val acc : {best_acc:.2%}")
 
 
 	def evaluate(self, dl):

@@ -1,7 +1,7 @@
-import torch as t 
 import sys
 import matplotlib.pyplot as plt
-from utils.train_utils import val_tf
+from utils.train_utils import val_tf, MEAN, STD
+import torch
 from classes.CNN import CNN
 from PIL import Image
 
@@ -21,7 +21,9 @@ def main():
 	ax[0].set_title("Original")
 	ax[0].axis("off")
 
-	ax[1].imshow(x.permute(1, 2, 0))
+
+	# ici x aura subit la transformation.py
+	ax[1].imshow(x)
 	ax[1].set_title("Transformed")
 	ax[1].axis("off")
 	fig.suptitle(f"Class predicted : {label}  ({res:.1%})")
