@@ -1,8 +1,6 @@
 """Helpers to read the dataset: image extensions and classes."""
 
-import sys
 from pathlib import Path
-from utils.display import (print_error)
 
 IMAGE_EXTENSIONS = {
     ".jpg",
@@ -14,18 +12,19 @@ IMAGE_EXTENSIONS = {
 def get_class_names(directory: str) -> list[str]:
     """Return the sorted names of the class subdirectories of directory.
 
-    Exit with an error if directory does not exist, is not a directory
-    or has no subdirectory.
+    Raise FileNotFoundError if directory does not exist,
+    NotADirectoryError if it is a file, and ValueError if it has no
+    subdirectory.
     """
 
     plant_dir = Path(directory)
     if not plant_dir.exists():
-        print_error(f"'{plant_dir}': no such file or directory.")
-        sys.exit(1)
+        raise FileNotFoundError(
+            f"'{plant_dir}': no such file or directory.")
     if not plant_dir.is_dir():
-        print_error(f"'{plant_dir}' is a file, expected a plant directory "
-                    "(e.g. data/Apple).")
-        sys.exit(1)
+        raise NotADirectoryError(
+            f"'{plant_dir}' is a file, expected a plant directory "
+            "(e.g. data/Apple).")
 
     class_names = []
     for child in plant_dir.iterdir():
@@ -33,12 +32,31 @@ def get_class_names(directory: str) -> list[str]:
             class_names.append(child.name)
 
     if len(class_names) == 0:
-        print_error(f"'{plant_dir}' has no subdirectory, expected one "
-                    "subdirectory per class (e.g. Apple_healthy).")
-        sys.exit(1)
+        raise ValueError(
+            f"'{plant_dir}' has no subdirectory, expected one "
+            "subdirectory per class (e.g. Apple_healthy).")
 
     class_names.sort()
     return class_names
+
+
+def list_images(directory: Path, recursive: bool = False) -> list[Path]:
+    """Return the paths of the images of directory.
+
+    A file is an image if its extension, ignoring case, is in
+    IMAGE_EXTENSIONS. Subdirectories are only explored, at every level,
+    if recursive is True.
+    """
+
+    if recursive is True:
+        source = directory.rglob("*")
+    else:
+        source = directory.iterdir()
+
+    image_paths = [path for path in source
+                   if path.is_file() and path.suffix.lower()
+                   in IMAGE_EXTENSIONS]
+    return image_paths
 
 
 def count_images_per_class(directory: str,
@@ -54,11 +72,7 @@ def count_images_per_class(directory: str,
     class_counts = {}
 
     for name in class_names:
-        count = 0
         class_dir = plant_dir / name
-        for child in class_dir.iterdir():
-            if child.is_file() and child.suffix.lower() in IMAGE_EXTENSIONS:
-                count += 1
-        class_counts[name] = count
+        class_counts[name] = len(list_images(class_dir))
 
     return class_counts
