@@ -40,18 +40,22 @@ def get_class_names(directory: str) -> list[str]:
     return class_names
 
 
-def list_images(directory: Path) -> list[str]:
-    """Return the paths of the images directly inside directory.
+def list_images(directory: Path, recursive: bool = False) -> list[Path]:
+    """Return the paths of the images of directory.
 
     A file is an image if its extension, ignoring case, is in
-    IMAGE_EXTENSIONS; subdirectories are not explored.
+    IMAGE_EXTENSIONS. Subdirectories are only explored, at every level,
+    if recursive is True.
     """
 
-    image_paths = []
-    for child in directory.iterdir():
-        if (child.is_file() and
-                child.suffix.lower() in IMAGE_EXTENSIONS):
-            image_paths.append(child)
+    if recursive is True:
+        source = directory.rglob("*")
+    else:
+        source = directory.iterdir()
+
+    image_paths = [path for path in source
+                   if path.is_file() and path.suffix.lower()
+                   in IMAGE_EXTENSIONS]
     return image_paths
 
 
