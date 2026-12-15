@@ -6,3 +6,4 @@ data
 test
 augmented_directory
 test1
+.mypy_cache

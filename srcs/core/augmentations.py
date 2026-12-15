@@ -17,7 +17,7 @@ DISTORTION_AMPLITUDE_RANGE = (4, 10)
 DISTORTION_PERIOD_RANGE = (40, 100)
 
 
-def flip_img(img, rng):
+def flip_img(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Return img mirrored at random: vertically, horizontally or both.
 
     The flip code given to cv2.flip is drawn from FLIP_RANGE: 0 flips
@@ -28,7 +28,7 @@ def flip_img(img, rng):
     return cv2.flip(img, direction)
 
 
-def rotate_img(img, rng):
+def rotate_img(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Return img rotated around its center by a random angle.
 
     The angle is drawn in ROTATE_RANGE (degrees), clockwise or not. The
@@ -49,7 +49,7 @@ def rotate_img(img, rng):
                           borderValue=(255, 255, 255))
 
 
-def crop_img(img, rng):
+def crop_img(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Return a random area of img, zoomed back to the original size.
 
     The kept area has the same proportions as img, its size is a ratio
@@ -67,7 +67,7 @@ def crop_img(img, rng):
     return cv2.resize(cropped, (width, height), interpolation=cv2.INTER_CUBIC)
 
 
-def shear_img(img, rng):
+def shear_img(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Return img sheared: each row shifted sideways, like a parallelogram.
 
     The shear factor is drawn in SHEAR_RANGE, leaning left or right. The
@@ -94,7 +94,7 @@ def shear_img(img, rng):
                           borderValue=(255, 255, 255))
 
 
-def skew_img(img, rng):
+def skew_img(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Return img with a perspective effect, as if seen at an angle.
 
     Each corner is moved towards the center by a random offset, drawn in
@@ -125,7 +125,7 @@ def skew_img(img, rng):
                                borderValue=(255, 255, 255))
 
 
-def distortion_img(img, rng):
+def distortion_img(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Return img deformed by a random sine wave.
 
     Either each row is shifted sideways (horizontal wave) or each column

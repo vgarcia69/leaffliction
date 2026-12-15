@@ -33,7 +33,7 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def main():
+def main() -> None:
     """Count the images of each class of a plant directory, print them as
     a table and show them as a pie chart and a bar chart."""
 

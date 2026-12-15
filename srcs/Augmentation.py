@@ -55,7 +55,7 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def main():
+def main() -> None:
     """Read the image, create its variants, then save and display them."""
 
     args = parse_args()

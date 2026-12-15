@@ -16,12 +16,12 @@ class Augmentation:
     Every random draw comes from the same generator, so a given seed
     always gives the same results.
     """
-    def __init__(self, seed):
+    def __init__(self, seed: int | None) -> None:
         """Create the random generator from seed (None: a random seed)."""
 
         self.rng = np.random.default_rng(seed)
-        self.path = None
-        self.images = {}
+        self.path: Path | None = None
+        self.images: dict[str, np.ndarray] = {}
 
     def augment(self, img_path: str) -> None:
         """Read the image img_path and create one variant per transformation.
@@ -50,11 +50,13 @@ class Augmentation:
         be written. augment must be called first.
         """
 
+        if self.path is None:
+            raise RuntimeError("no image loaded, nothing to save.")
         for name, image in self.images.items():
             if name != "Original":
                 output_path = (self.path.parent /
                                f"{self.path.stem}_{name}{self.path.suffix}")
-                success = cv2.imwrite(output_path, image)
+                success = cv2.imwrite(str(output_path), image)
                 if not success:
                     raise OSError(
                         f"could not write '{output_path}' (check that "
@@ -82,7 +84,7 @@ class Augmentation:
         plt.tight_layout()
         plt.show()
 
-    def _copy_plant(self, source, output_dir):
+    def _copy_plant(self, source: Path, output_dir: str) -> Path:
         """Copy the plant directory source to <output_dir>/<plant name>.
 
         The copy is deleted first if it exists, and .DS_Store files are not
@@ -96,7 +98,8 @@ class Augmentation:
                         ignore=shutil.ignore_patterns(".DS_Store"))
         return plant_output_dir
 
-    def _augment_class(self, image_paths, class_output_dir, deficit) -> None:
+    def _augment_class(self, image_paths: list[Path], class_output_dir: Path,
+                       deficit: int) -> None:
         """Save deficit augmented images in class_output_dir.
 
         Each one is a random image of image_paths with a random
@@ -109,7 +112,7 @@ class Augmentation:
             pick = self.rng.integers(len(image_paths))
             source_path = image_paths[pick]
             transfo_name = self.rng.choice(TRANSFORMATION_NAMES)
-            image = cv2.imread(source_path)
+            image = cv2.imread(str(source_path))
             if image is None:
                 raise ValueError(f"'{source_path}' cannot be read as "
                                  "an image (corrupted or unsupported "
@@ -118,13 +121,13 @@ class Augmentation:
             output_path = (class_output_dir /
                            f"{source_path.stem}_{transfo_name}_{i}"
                            f"{source_path.suffix}")
-            success = cv2.imwrite(output_path, augmented)
+            success = cv2.imwrite(str(output_path), augmented)
             if not success:
                 raise OSError(
                     f"could not write '{output_path}' (check that "
                     "the directory is writable).")
 
-    def balance_dataset(self, source_dir, output_dir):
+    def balance_dataset(self, source_dir: str, output_dir: str) -> None:
         """Copy a plant directory into output_dir and balance its classes.
 
         The classes of source_dir (e.g. data/Apple) are copied, without the
