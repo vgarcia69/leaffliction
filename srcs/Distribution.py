@@ -15,6 +15,8 @@ import sys
 from core.distribution import Distribution
 from utils.display import (print_error, print_success,
                            ArgumentParser)
+from utils.dataset import (IMAGE_EXTENSIONS, get_class_names,
+                           count_images_per_class)
 
 
 def parse_args() -> argparse.Namespace:
