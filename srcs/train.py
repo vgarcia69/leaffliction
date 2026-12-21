@@ -25,6 +25,9 @@ def main():
 	train_ds, val_ds, classes = load_datasets(sys.argv[1])
 
 	cnn = CNN(classes)
+
+	# augment / transform train
+
 	cnn.train(train_ds, val_ds, epochs=15, batch_size=64)
 
 if __name__ == "__main__":

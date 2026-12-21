@@ -1,13 +1,12 @@
 import sys
 import matplotlib.pyplot as plt
 from utils.train_utils import val_tf, MEAN, STD
-import torch
 from classes.CNN import CNN
 from PIL import Image
 
 def main():
 	if len(sys.argv) < 2:
-		print("Usage: python train.py <image_directory>")
+		print("Usage: python predict.py <image_file>")
 		exit(1)
 
 	image = Image.open(sys.argv[1])
@@ -23,7 +22,7 @@ def main():
 
 
 	# ici x aura subit la transformation.py
-	ax[1].imshow(x)
+	ax[1].imshow(x.permute(1,2,0))
 	ax[1].set_title("Transformed")
 	ax[1].axis("off")
 	fig.suptitle(f"Class predicted : {label}  ({res:.1%})")

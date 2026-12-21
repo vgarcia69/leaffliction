@@ -2,7 +2,6 @@ import torch
 from torchvision import models
 from utils.train_utils import get_device
 from torch.utils.data import DataLoader
-from torch.utils.tensorboard import SummaryWriter
 from torchmetrics import Accuracy, MeanMetric
 
 class CNN:
@@ -14,9 +13,9 @@ class CNN:
 		self.set_model(trained)
 
 
-
 	def set_model(self, trained=False):
-		self.model = models.mobilenet_v2(weights=models.MobileNet_V2_Weights.IMAGENET1K_V2)
+		weights = None if trained else models.MobileNet_V2_Weights.IMAGENET1K_V2
+		self.model = models.mobilenet_v2(weights=weights)
 
 		for feature in self.model.features:
 			feature.requires_grad_(False)
@@ -64,14 +63,16 @@ class CNN:
 
 
 	def _run_epoch(self, dl, criterion, optimizer=None):
-		self.model.train()
-		is_training = False
-		if optimizer:
-			is_training = True
+		is_training = optimizer is not None
+		if is_training:
+			self.model.train()
 			self.model.features.eval()
+		else:
+			self.model.eval()
 	
 		for m in self.metrics.values():
 			m.reset()
+
 
 		with torch.set_grad_enabled(is_training):
 			for img, lbl in dl:
@@ -79,7 +80,7 @@ class CNN:
 
 				A = self.model(img_X)
 				loss = criterion(A, lbl)
-				if optimizer:
+				if is_training:
 					optimizer.zero_grad()
 					loss.backward()
 					optimizer.step()
