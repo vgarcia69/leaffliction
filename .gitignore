@@ -1,3 +1,5 @@
 __pycache__
 .venv
 en.subject.pdf
+data
+.DS_Store
