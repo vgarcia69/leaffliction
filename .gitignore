@@ -7,3 +7,5 @@ test
 augmented_directory
 test1
 .mypy_cache
+cnn_weights.pth
+learnings
