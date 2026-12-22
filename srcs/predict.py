@@ -1,6 +1,8 @@
 import sys
+import cv2
+from core.transformation import Transformation
 import matplotlib.pyplot as plt
-from utils.train_utils import val_tf, MEAN, STD
+from utils.train_utils import val_tf
 from classes.CNN import CNN
 from PIL import Image
 
@@ -9,20 +11,21 @@ def main():
 		print("Usage: python predict.py <image_file>")
 		exit(1)
 
-	image = Image.open(sys.argv[1])
+	transformation = Transformation("mask")
+	transformation.transform(sys.argv[1])
+	image, masked = (Image.fromarray(cv2.cvtColor(transformation.images[name], cv2.COLOR_BGR2RGB))
+	                for name in ("Original", "mask"))
 
 	cnn = CNN.load()
 
-	label, res, x = cnn.predict(image, val_tf)
+	label, res, x = cnn.predict(masked, val_tf)
 
 	fig, ax = plt.subplots(1, 2, figsize=(8, 4))
 	ax[0].imshow(image)
 	ax[0].set_title("Original")
 	ax[0].axis("off")
 
-
-	# ici x aura subit la transformation.py
-	ax[1].imshow(x.permute(1,2,0))
+	ax[1].imshow(masked)
 	ax[1].set_title("Transformed")
 	ax[1].axis("off")
 	fig.suptitle(f"Class predicted : {label}  ({res:.1%})")

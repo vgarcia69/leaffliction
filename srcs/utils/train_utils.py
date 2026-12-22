@@ -3,6 +3,7 @@ from torchvision import transforms
 
 MEAN = [0.485, 0.456, 0.406]
 STD  = [0.229, 0.224, 0.225]
+SEED = 42
 
 val_tf = transforms.Compose([
     transforms.Resize((224, 224)),

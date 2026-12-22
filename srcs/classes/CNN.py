@@ -1,4 +1,7 @@
 import torch
+import zipfile
+import io
+from pathlib import Path
 from torchvision import models
 from utils.train_utils import get_device
 from torch.utils.data import DataLoader
@@ -25,14 +28,16 @@ class CNN:
 		self.model = self.model.to(self.device)
 
 
-	def train(self, train_set, val_set, epochs=100, batch_size=32, learning_rate=1e-3):
+	def train(self, train_set, val_set, epochs=100, batch_size=32, learning_rate=1e-3, patience=5):
 		train_dl = DataLoader(train_set, batch_size=batch_size, shuffle=True, num_workers=4, pin_memory=(self.device.type == "cuda"))
 		val_dl = DataLoader(val_set, batch_size=batch_size, shuffle=False, num_workers=4)
 
 		criterion = torch.nn.CrossEntropyLoss()
 		optimizer = torch.optim.Adam(self.model.classifier.parameters(), lr=learning_rate)
 
-		best_acc = 0.0
+		min_delta =1e-3
+		best_acc, best_loss = 0.0, float("inf")
+		wait = 0
 		for epoch in range(epochs):
 
 			train = self._run_epoch(train_dl, criterion, optimizer)
@@ -41,9 +46,16 @@ class CNN:
 			print(f"[{epoch+1}/{epochs}] train loss {train['loss']:.2f} acc {train['acc']:.2%} | " \
      				f"val loss {val['loss']:.2f} acc {val['acc']:.2%}")
 
-			if val["acc"] > best_acc:
+			if val["loss"] < best_loss - min_delta:
+				best_loss = val["loss"]
 				best_acc = val["acc"]
+				wait = 0
 				self.save()
+			else:
+				wait += 1
+				if wait >= patience:
+					print(f"Early stop: no improvement for {patience} epochs")
+					break
 
 		print(f"Best val acc : {best_acc:.2%}")
 
@@ -97,16 +109,30 @@ class CNN:
 				"state_dict": self.model.state_dict(),
 				"classes": self.classes,
 			}, name)
+
 		except OSError as e:
 			print(e)
 
 
+	def zip_data(self, name="learnings.zip"):
+		with zipfile.ZipFile(name, "w", zipfile.ZIP_STORED) as zf:
+			zf.write("cnn_weights.pth")
+			for folder, arc in (("temp_augment/train", "images/train"),
+								("temp_split/val", "images/val")):
+				for path in sorted(Path(folder).rglob("*")):
+					if path.is_file():
+						zf.write(path, str(Path(arc) / path.relative_to(folder)))
+
+
 	@classmethod
-	def load(cls, model_path="cnn_weights.pth"):
-		ckpt = torch.load(model_path, map_location=get_device())
-		cnn = cls(ckpt["classes"], trained=True)
-		cnn.model.load_state_dict(ckpt["state_dict"])
-		cnn.model.eval()
+	def load(cls, learnings_path="learnings.zip"):
+		cnn = None
+		with zipfile.ZipFile(learnings_path) as zf:
+			source = io.BytesIO(zf.read("cnn_weights.pth"))
+			ckpt = torch.load(source, map_location=get_device())
+			cnn = cls(ckpt["classes"], trained=True)
+			cnn.model.load_state_dict(ckpt["state_dict"])
+			cnn.model.eval()
 		return cnn
 
 

@@ -2,17 +2,18 @@ VENV		= .venv
 PYTHON		= $(VENV)/bin/python3
 
 DATA		?= data/Apple
+STAMP		= $(VENV)/.installed
 
 all: help
 
-$(VENV): requirements.txt
-	python3.13 -m venv $(VENV)
-	$(PYTHON) -m pip install -q -r requirements.txt
-	touch $(VENV)
+$(STAMP): requirements.txt
+	python3.13 -m venv --clear $(VENV)
+	$(PYTHON) -m pip install -r requirements.txt
+	touch $(STAMP)
 
-install: $(VENV)
+install: $(STAMP)
 
-distribution: $(VENV)
+distribution: $(STAMP)
 	$(PYTHON) srcs/Distribution.py '$(DATA)'
 
 clean:
@@ -22,8 +23,8 @@ clean:
 fclean: clean
 	rm -rf $(VENV)
 
-lint: $(VENV)
-	$(PYTHON) -m flake8 --exclude=$(VENV),data .
+lint: $(STAMP)
+	$(PYTHON) -m flake8 --exclude=$(STAMP),data .
 
 re: fclean install
 
